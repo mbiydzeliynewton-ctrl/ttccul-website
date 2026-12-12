@@ -1,0 +1,19 @@
+# Never publish repository metadata or local tooling.
+.git
+.git/**
+**/.git/**
+node_modules
+node_modules/**
+.wrangler
+.wrangler/**
+.*
+
+# Worker source and deployment configuration are bundled, not public files.
+worker.js
+wrangler.jsonc
+.assetsignore
+package.json
+
+# Internal setup and database source files are not website assets.
+*.md
+*.sql

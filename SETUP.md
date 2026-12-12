@@ -72,3 +72,16 @@ Go to `admin.html`, sign in with the email + password from step 3, then open **A
 - **Buttons/forms/menus don't do anything when clicked** → the matching `.js` file isn't sitting next to that page's `.html` file, or didn't finish uploading.
 - **Public site shows old content after you edit something** → check that you edited the same values in both `index.js` and `admin.js`, and that you're editing the correct Supabase project if you have more than one.
 - **A save fails with "permission denied"** → the grants in `schema.sql` didn't run — re-run the whole script (it's safe to run more than once).
+
+
+## Global maintenance mode
+
+The admin dashboard includes a **Global Maintenance Mode** control. It is implemented with Vercel Routing Middleware and a Supabase setting.
+
+1. Open the Supabase project used by this site, then go to **SQL Editor → New Query**.
+2. Open `maintenance.sql` from this repository, paste its full contents into the SQL Editor, and run it once. The script is safe to re-run. It creates the maintenance setting and a private admin audit log; both switches start **OFF**.
+3. Deploy the feature branch to a Vercel Preview deployment and open `/admin-maintenance.html`. Sign in using the existing TTCCUL administrator account (`info@ttccul.com`).
+4. Test the Preview switch there. Preview and Production have separate database rows, so changing Preview will not take the live website offline.
+5. The Production switch is available from the live site at `/admin-maintenance.html`. Enabling it makes public website requests return a branded HTTP 503 maintenance page. The admin dashboard and maintenance control remain accessible so an administrator can turn it off.
+
+The Supabase anon key in `maintenance-config.js` is the same public browser key already used by the website; it is not a service-role key. Do not put a Supabase service-role key in this repository or in browser code.
