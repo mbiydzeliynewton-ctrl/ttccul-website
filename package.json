@@ -4,5 +4,8 @@
   "type": "module",
   "dependencies": {
     "@vercel/functions": "3.13.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
   }
 }
