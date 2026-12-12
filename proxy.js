@@ -35,7 +35,7 @@ export default async function proxy(request) {
   const pathname = url.pathname;
 
   // Keep the administrator's existing dashboard and the dedicated control page reachable.
-  if (ADMIN_PATHS.has(pathname) || pathname.startsWith("/admin/") || pathname.startsWith("/_vercel/")) {
+  if (ADMIN_PATHS.has(pathname) || pathname.startsWith("/_vercel/")) {
     return next();
   }
 
