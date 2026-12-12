@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Global Maintenance Mode | TTCCUL Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#fbfaf5;color:#12222f;font-family:Manrope,Arial,sans-serif;line-height:1.55}
+    .shell{width:min(100% - 32px,900px);margin:42px auto}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}
+    .brand{font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:700;color:#0f2c4c}.back{color:#2c6b3f;font-weight:700;text-decoration:none;font-size:14px}
+    .card{background:#fff;border:1px solid #dde6ea;border-radius:18px;padding:clamp(22px,5vw,38px);box-shadow:0 12px 32px -16px rgba(15,44,76,.18);margin-bottom:18px}
+    h1,h2{font-family:Fraunces,Georgia,serif;color:#0f2c4c;margin:0 0 8px}h1{font-size:clamp(27px,4vw,36px)}h2{font-size:21px}
+    p{color:#57697a;margin:0 0 16px}.muted{font-size:13px}.env{display:inline-block;padding:6px 11px;border-radius:99px;background:#eaf2f8;color:#1d4e7a;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+    label{display:block;font-size:13px;font-weight:700;color:#0f2c4c;margin:15px 0 6px}input{width:100%;padding:12px 14px;border:1.5px solid #dde6ea;border-radius:8px;font:inherit}
+    button{border:0;border-radius:999px;padding:12px 19px;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+    button:disabled{opacity:.55;cursor:not-allowed}.primary{background:#2c6b3f;color:#fff}.secondary{background:#eaf2f8;color:#0f2c4c}.danger{background:#b3432b;color:#fff}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.state{font-size:17px;font-weight:800}.state.on{color:#b3432b}.state.off{color:#2c6b3f}
+    .notice{padding:12px 14px;border-radius:9px;background:#eaf2f8;color:#1d4e7a;font-size:13px;margin:14px 0}.notice.error{background:#fbeae5;color:#8c3322}
+    .history{display:grid;gap:10px;margin-top:14px}.history-item{padding:12px 14px;border:1px solid #edf0ed;border-radius:10px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;font-size:13px}
+    .history-item strong{display:block;color:#0f2c4c}.history-item span{color:#57697a}.hidden{display:none!important}
+    @media(max-width:560px){.shell{margin:22px auto}.top{align-items:flex-start;flex-direction:column}.history-item{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="top">
+      <div class="brand">TTCCUL Admin</div>
+      <a class="back" href="admin.html">← Back to Admin Dashboard</a>
+    </div>
+
+    <section id="loginCard" class="card">
+      <h1>Administrator Sign In</h1>
+      <p>Sign in with the existing authorized TTCCUL administrator account.</p>
+      <form id="loginForm">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <div id="loginNotice" class="notice hidden" role="alert"></div>
+        <button id="loginButton" class="primary" type="submit">Sign In</button>
+      </form>
+    </section>
+
+    <section id="controlPanel" class="hidden">
+      <div class="card">
+        <div class="row">
+          <div>
+            <span id="environmentLabel" class="env">Preview</span>
+            <h1 style="margin-top:14px">Global Maintenance Mode</h1>
+            <p id="environmentNote" class="muted"></p>
+          </div>
+          <button id="signOutButton" class="secondary" type="button">Sign Out</button>
+        </div>
+        <div id="mainNotice" class="notice hidden" role="status"></div>
+        <div class="row" style="margin-top:24px">
+          <div>
+            <div id="currentState" class="state">Loading status…</div>
+            <p id="updatedDetails" class="muted">Checking the current setting.</p>
+          </div>
+          <div class="row">
+            <button id="refreshButton" class="secondary" type="button">Refresh</button>
+            <button id="toggleButton" class="primary" type="button" disabled>Loading…</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Change history</h2>
+        <p class="muted">Recent maintenance mode changes recorded by the database.</p>
+        <div id="auditList" class="history"><p class="muted">Loading history…</p></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { SUPABASE_URL, SUPABASE_ANON_KEY, ADMIN_EMAIL, getMaintenanceEnvironment } from "./maintenance-config.js";
+
+    const environment = getMaintenanceEnvironment(window.location.hostname);
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const loginCard = document.getElementById("loginCard");
+    const controlPanel = document.getElementById("controlPanel");
+    const loginForm = document.getElementById("loginForm");
+    const loginButton = document.getElementById("loginButton");
+    const loginNotice = document.getElementById("loginNotice");
+    const mainNotice = document.getElementById("mainNotice");
+    const toggleButton = document.getElementById("toggleButton");
+    const refreshButton = document.getElementById("refreshButton");
+    const signOutButton = document.getElementById("signOutButton");
+    const currentState = document.getElementById("currentState");
+    const updatedDetails = document.getElementById("updatedDetails");
+    const auditList = document.getElementById("auditList");
+    let enabled = false;
+    let stateLoaded = false;
+
+    document.getElementById("environmentLabel").textContent = environment + " controls";
+    document.getElementById("environmentNote").textContent = environment === "production"
+      ? "This switch controls public visitors to the live TTCCUL website."
+      : "This is an isolated Preview switch. Changing it cannot take the live TTCCUL website offline.";
+
+    function showNotice(element, message, isError) {
+      element.textContent = message;
+      element.classList.remove("hidden", "error");
+      if (isError) element.classList.add("error");
+    }
+
+    function hideNotice(element) {
+      element.textContent = "";
+      element.classList.add("hidden");
+      element.classList.remove("error");
+    }
+
+    function showLogin(message, isError) {
+      controlPanel.classList.add("hidden");
+      loginCard.classList.remove("hidden");
+      if (message) showNotice(loginNotice, message, isError);
+      else hideNotice(loginNotice);
+    }
+
+    async function authorizeSession(session) {
+      const user = session && session.user;
+      if (!user || String(user.email || "").toLowerCase() !== ADMIN_EMAIL.toLowerCase()) {
+        if (user) await db.auth.signOut();
+        showLogin(user ? "This account is not authorized to manage TTCCUL." : "");
+        return;
+      }
+
+      hideNotice(loginNotice);
+      loginCard.classList.add("hidden");
+      controlPanel.classList.remove("hidden");
+      await loadStatus();
+    }
+
+    async function loadAudit() {
+      const result = await db.from("site_maintenance_audit")
+        .select("id,previous_enabled,new_enabled,changed_at,changed_by")
+        .eq("environment", environment)
+        .order("changed_at", { ascending: false })
+        .limit(10);
+
+      auditList.replaceChildren();
+      if (result.error) {
+        const item = document.createElement("p");
+        item.className = "muted";
+        item.textContent = "Could not load change history: " + result.error.message;
+        auditList.appendChild(item);
+        return;
+      }
+
+      if (!result.data || result.data.length === 0) {
+        const item = document.createElement("p");
+        item.className = "muted";
+        item.textContent = "No maintenance changes have been recorded yet.";
+        auditList.appendChild(item);
+        return;
+      }
+
+      result.data.forEach(function(entry) {
+        const item = document.createElement("div");
+        item.className = "history-item";
+        const left = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = entry.new_enabled ? "Maintenance enabled" : "Maintenance disabled";
+        const detail = document.createElement("span");
+        detail.textContent = "Changed by " + (entry.changed_by || "administrator");
+        const right = document.createElement("span");
+        right.textContent = entry.changed_at ? new Date(entry.changed_at).toLocaleString() : "";
+        left.append(title, detail);
+        item.append(left, right);
+        auditList.appendChild(item);
+      });
+    }
+
+    async function loadStatus() {
+      toggleButton.disabled = true;
+      toggleButton.textContent = "Loading…";
+      showNotice(mainNotice, "Loading the current maintenance setting…", false);
+
+      const result = await db.from("site_maintenance")
+        .select("environment,enabled,updated_at,updated_by")
+        .eq("environment", environment)
+        .maybeSingle();
+
+      if (result.error || !result.data) {
+        stateLoaded = false;
+        currentState.textContent = "Maintenance setting unavailable";
+        currentState.className = "state";
+        updatedDetails.textContent = "Run maintenance.sql in the Supabase SQL Editor before using this control.";
+        toggleButton.textContent = "Unavailable";
+        hideNotice(mainNotice);
+        if (result.error) showNotice(mainNotice, "Could not read the setting: " + result.error.message, true);
+        await loadAudit();
+        return;
+      }
+
+      enabled = Boolean(result.data.enabled);
+      stateLoaded = true;
+      currentState.textContent = enabled ? "Maintenance mode is ON" : "Website is operational";
+      currentState.className = enabled ? "state on" : "state off";
+      updatedDetails.textContent = result.data.updated_at
+        ? "Last updated " + new Date(result.data.updated_at).toLocaleString() + (result.data.updated_by ? " by " + result.data.updated_by : "")
+        : "No changes recorded yet.";
+      toggleButton.textContent = enabled ? "Disable Maintenance Mode" : "Enable Maintenance Mode";
+      toggleButton.className = enabled ? "danger" : "primary";
+      toggleButton.disabled = false;
+      hideNotice(mainNotice);
+      await loadAudit();
+    }
+
+    loginForm.addEventListener("submit", async function(event) {
+      event.preventDefault();
+      loginButton.disabled = true;
+      loginButton.textContent = "Signing in…";
+      hideNotice(loginNotice);
+
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const result = await db.auth.signInWithPassword({ email: email, password: password });
+
+      loginButton.disabled = false;
+      loginButton.textContent = "Sign In";
+
+      if (result.error) {
+        showNotice(loginNotice, result.error.message, true);
+        return;
+      }
+      await authorizeSession(result.data.session);
+    });
+
+    toggleButton.addEventListener("click", async function() {
+      if (!stateLoaded) return;
+      const nextEnabled = !enabled;
+      const action = nextEnabled ? "ENABLE" : "DISABLE";
+      const scope = environment === "production" ? "the LIVE TTCCUL website" : "this Preview deployment";
+      if (!window.confirm("Are you sure you want to " + action + " maintenance mode for " + scope + "?")) return;
+
+      toggleButton.disabled = true;
+      toggleButton.textContent = "Saving…";
+      hideNotice(mainNotice);
+
+      const result = await db.from("site_maintenance")
+        .update({ enabled: nextEnabled })
+        .eq("environment", environment)
+        .select("environment,enabled,updated_at,updated_by")
+        .maybeSingle();
+
+      if (result.error || !result.data) {
+        showNotice(mainNotice, "The setting was not changed. " + (result.error ? result.error.message : "No row was updated."), true);
+        toggleButton.disabled = false;
+        toggleButton.textContent = enabled ? "Disable Maintenance Mode" : "Enable Maintenance Mode";
+        return;
+      }
+
+      enabled = Boolean(result.data.enabled);
+      showNotice(mainNotice, enabled
+        ? "Maintenance mode is now ON for " + environment + "."
+        : "Maintenance mode is now OFF for " + environment + ".", false);
+      await loadStatus();
+    });
+
+    refreshButton.addEventListener("click", loadStatus);
+    signOutButton.addEventListener("click", async function() {
+      await db.auth.signOut();
+      showLogin("You have been signed out.");
+    });
+
+    db.auth.getSession().then(function(result) {
+      if (result.error) {
+        showLogin("Could not verify the current session: " + result.error.message, true);
+        return;
+      }
+      authorizeSession(result.data.session);
+    });
+  </script>
+</body>
+</html>
